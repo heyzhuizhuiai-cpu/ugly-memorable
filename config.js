@@ -1,9 +1,9 @@
 // ===== 研究者設定（上線前只需要改這個檔案）=====
 const CONFIG = {
-  // DataPipe 實驗 ID（pipe.jspsych.org 建立後取得的 12 碼）。留空＝本機測試模式，結束時下載 CSV。
-  DATAPIPE_DATA_ID: "",
+  // DataPipe 實驗 ID（pipe.jspsych.org，資料存到研究帳號的 Google 雲端硬碟）。留空＝本機測試模式，結束時下載 CSV。
+  DATAPIPE_DATA_ID: "IRo4iGOyosgy",
   // 第二個 DataPipe 實驗 ID，只存 Email，與作答資料分開存放。留空＝不顯示留 Email 的頁面。
-  DATAPIPE_EMAIL_ID: "",
+  DATAPIPE_EMAIL_ID: "jqAvijZlelTq",
   // 使用 DataPipe 的平衡分派（需在 DataPipe 開啟 condition assignment，數量設為 4）。
   USE_BALANCED_ASSIGNMENT: true,
 
