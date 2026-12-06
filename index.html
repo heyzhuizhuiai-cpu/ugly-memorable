@@ -28,6 +28,11 @@ async function main() {
     await blockedPage(jsPsych, "你已經完成過這個測驗");
     return;
   }
+  // 參加過前測（pretest.html）的人已看過全部海報，不可參加正式施測
+  if (!CONFIG.DEBUG && !CONFIG.DEMO && ["", "_p1", "_p2"].some((s) => store.get("pm_pretest_done" + s))) {
+    await blockedPage(jsPsych, "你已經參加過前測評分");
+    return;
+  }
   const priorIncomplete = !!store.get("pm_t1_started");
 
   // 分派版本清單（0–3）：優先用 DataPipe 平衡分派，失敗時隨機

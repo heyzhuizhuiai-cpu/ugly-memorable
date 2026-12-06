@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>海報評分（前測）</title>
+  <script src="https://unpkg.com/jspsych@8.3.0"></script>
+  <script src="https://unpkg.com/@jspsych/plugin-html-button-response@2.1.0"></script>
+  <script src="https://unpkg.com/@jspsych/plugin-survey-html-form@2.1.0"></script>
+  <script src="https://unpkg.com/@jspsych/plugin-preload@2.1.0"></script>
+  <script src="https://unpkg.com/@jspsych/plugin-call-function@2.1.0"></script>
+  <script src="https://unpkg.com/@jspsych-contrib/plugin-pipe@0.6.0"></script>
+  <link rel="stylesheet" href="https://unpkg.com/jspsych@8.3.0/css/jspsych.css">
+  <link rel="stylesheet" href="style.css?v=3">
+  <script src="config.js?v=3"></script>
+  <script src="common.js?v=3"></script>
+</head>
+<body>
+<script>
+// 前測：評定每組海報的 4 個版本（操弄檢核，見報告 3.3、3.5、附錄 A）
+// 網址參數：?part=1 只評 S01–S08、?part=2 只評 S09–S16（每部分 32 張）；不加＝全部 64 張
+//           ?foils=1 另評 16 張新圖（F01–F16）；?debug=1 試玩（每部分只出 4 張、不阻擋重複）
+const ITEMS = [
+  ["AE1", "這張海報的設計很有美感"],
+  ["AE2", "這張海報的設計令人愉悅"],
+  ["AE3", "這張海報的設計清楚"],
+  ["AE4", "這張海報的設計乾淨"],
+  ["AE5", "這張海報的設計是對稱的"],
+  ["VC1", "這張圖的視覺元素（顏色、字體、排版）彼此衝突"],
+  ["RD1", "這張海報的文字容易閱讀"],
+];
+const COLS = ["rater", "part", "set", "cond", "aesthetics", "conflict", "src", "order",
+              ...ITEMS.map((x) => x[0]), "rt_ms", "attention_passed", "design_training", "mobile", "debug"];
+
+// 打亂順序，並避免同一組海報的不同版本連續出現
+function spreadShuffle(jsPsych, arr) {
+  for (let t = 0; t < 200; t++) {
+    const s = jsPsych.randomization.shuffle(arr);
+    if (s.every((x, i) => i === 0 || x.set !== s[i - 1].set)) return s;
+  }
+  return jsPsych.randomization.shuffle(arr);
+}
+
+async function main() {
+  const jsPsych = initJsPsych({ show_progress_bar: true, auto_update_progress_bar: true, message_progress_bar: "進度" });
+  const q = new URLSearchParams(location.search);
+  const part = ["1", "2"].includes(q.get("part")) ? Number(q.get("part")) : 0;
+  const rater = "R" + jsPsych.randomization.randomID(8);
+  const doneKey = "pm_pretest_done" + (part ? "_p" + part : "");
+  if (CONFIG.DEBUG) window.jsPsych = jsPsych;
+
+  if (!CONFIG.DEBUG && store.get(doneKey)) {
+    await blockedPage(jsPsych, "你已經完成過這份評分");
+    return;
+  }
+
+  // 要評的海報
+  const sets = Array.from({ length: N_SETS }, (_, s) => s)
+    .filter((s) => part === 0 || (part === 1 ? s < N_SETS / 2 : s >= N_SETS / 2));
+  let posters = sets.flatMap((s) => [0, 1, 2, 3].map((c) =>
+    ({ set: `S${pad(s + 1)}`, src: `stimuli/S${pad(s + 1)}_c${c}.svg`, ...condInfo(c) })));
+  if (q.get("foils") === "1") {
+    posters = posters.concat(Array.from({ length: N_FOILS }, (_, f) =>
+      ({ set: `F${pad(f + 1)}`, src: `stimuli/F${pad(f + 1)}.svg`, ...condInfo(f % 4) })));
+  }
+  posters = spreadShuffle(jsPsych, posters);
+  if (CONFIG.DEBUG) posters = posters.slice(0, 4);
+  const n = posters.length;
+  const minutes = Math.max(1, Math.round(n * 25 / 60));
+
+  jsPsych.data.addProperties({ rater, part, phase: "pretest", debug: !!CONFIG.DEBUG,
+                               start_time: new Date().toISOString(), ...deviceInfo() });
+  const timeline = [];
+  timeline.push({ type: jsPsychPreload, images: posters.map((x) => x.src), message: "<p>載入圖片中…</p>" });
+
+  timeline.push({
+    type: jsPsychHtmlButtonResponse,
+    stimulus: `<div class="page">
+      <h1>海報評分（前測）</h1>
+      <p>這是「研究方法」課程研究的前測，請你評一評我們製作的虛構活動海報，幫助我們確認海報設計是否符合預期。</p>
+      <ul>
+        <li>共 <b>${n} 張</b>海報，每張回答 7 題，約 <b>${minutes} 分鐘</b>。中途會有休息頁。</li>
+        <li>沒有時間限制，請仔細看完再作答，依你的直覺回答即可，沒有標準答案。</li>
+        <li>有些海報看起來很像，因為同一張海報做了不同版本，請每張分開評分。</li>
+        <li>不蒐集姓名，資料只用於課程研究；你可以隨時關閉頁面退出。</li>
+        <li><b>參加這份前測的人，之後請不要參加正式的「海報印象小測驗」</b>（已看過海報會影響記憶測驗）。</li>
+      </ul>
+      ${contactLine()}
+      <p><b>按下「同意」即表示你已年滿 18 歲，並同意參與。</b></p></div>`,
+    choices: ["我已年滿 18 歲，同意參與", "不同意"],
+    data: { task: "consent" },
+    on_finish: (d) => { if (d.response !== 0) jsPsych.abortExperiment("<div class='page'><p>感謝你的時間，你可以關閉這個頁面。</p></div>"); },
+  });
+
+  timeline.push({
+    type: jsPsychSurveyHtmlForm,
+    preamble: "<div class='page'><h1>基本資料</h1></div>",
+    html: `<div class="form-row"><label>是否修過設計相關課程或從事設計工作？<br><select name="design_training" required>
+        <option value="">請選擇</option><option>是</option><option>否</option><option>不想回答</option></select></label></div>`,
+    button_label: "開始評分",
+    data: { task: "demographics" },
+  });
+
+  const scale = (name, text) => `<div class="rate-q"><p>${text}</p><div class="scale">${[1,2,3,4,5,6,7].map((v) =>
+      `<label><input type="radio" name="${name}" value="${v}" required>${v}</label>`).join("")}</div>
+      <div class="ends"><span>非常不同意</span><span>非常同意</span></div></div>`;
+
+  posters.forEach((p, i) => {
+    timeline.push({
+      type: jsPsychSurveyHtmlForm,
+      preamble: `<p class="pre-count">第 ${i + 1} / ${n} 張</p><img class="pre-poster" src="${p.src}" alt="">`,
+      html: ITEMS.map(([k, t]) => scale(k, t)).join(""),
+      button_label: i === n - 1 ? "完成" : "下一張",
+      data: { task: "pretest_rating", order: i + 1, ...p },
+      on_finish: (d) => Object.assign(d, Object.fromEntries(Object.entries(d.response).map(([k, v]) => [k, Number(v)]))),
+    });
+    if (i === Math.floor(n / 2) - 1) {
+      timeline.push({
+        type: jsPsychHtmlButtonResponse, stimulus: "<div class='page'><p>注意力確認：請直接按 <b>2</b>。</p></div>",
+        choices: ["1", "2", "3", "4", "5", "6", "7"], data: { task: "attention_check" },
+        on_finish: (d) => { d.passed = d.response === 1; },
+      });
+    }
+    if ((i + 1) % 16 === 0 && i < n - 1) {
+      timeline.push(page(`<h1>休息一下</h1><p>已完成 ${i + 1} / ${n} 張。準備好再繼續。</p>`, "繼續"));
+    }
+  });
+
+  // 整理成每列＝一位評分者×一張海報（Colab「前測」儲存格直接讀取）
+  const tidyCsv = () => {
+    const all = jsPsych.data.get();
+    const att = all.filter({ task: "attention_check" }).values()[0];
+    const demo = all.filter({ task: "demographics" }).values()[0];
+    const esc = (v) => (v === undefined || v === null ? "" : /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : v);
+    const rows = all.filter({ task: "pretest_rating" }).values().map((d) => COLS.map((c) => esc(
+      c === "rt_ms" ? d.rt : c === "attention_passed" ? (att ? att.passed : "") :
+      c === "design_training" ? (demo ? demo.response.design_training : "") : d[c])).join(","));
+    return [COLS.join(","), ...rows].join("\n") + "\n";
+  };
+
+  if (CONFIG.DATAPIPE_PRETEST_ID) {
+    timeline.push({
+      type: jsPsychPipe, action: "save", experiment_id: CONFIG.DATAPIPE_PRETEST_ID,
+      filename: `pretest_${rater}.csv`, data_string: tidyCsv,
+      wait_message: "<p>資料儲存中，請勿關閉頁面…</p>",
+    });
+  } else {
+    timeline.push({ type: jsPsychCallFunction, func: () => CONFIG.DEBUG
+      ? (window.lastCsv = tidyCsv())
+      : download(`pretest_${rater}.csv`, tidyCsv()) });
+  }
+  timeline.push({ type: jsPsychCallFunction, func: () => store.set(doneKey, rater) });
+  timeline.push({
+    type: jsPsychHtmlButtonResponse, choices: [],
+    stimulus: `<div class="page"><h1>完成了，謝謝你！</h1>
+      <p>你的評分已送出。提醒：之後請不要參加正式的「海報印象小測驗」，也請先不要和別人討論海報內容。</p>${contactLine()}</div>`,
+  });
+  await jsPsych.run(timeline);
+}
+
+function download(name, text) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob(["﻿" + text], { type: "text/csv" }));
+  a.download = name;
+  a.click();
+}
+main();
+</script>
+</body>
+</html>

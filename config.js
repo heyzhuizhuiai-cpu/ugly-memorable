@@ -4,6 +4,8 @@ const CONFIG = {
   DATAPIPE_DATA_ID: "IRo4iGOyosgy",
   // 第二個 DataPipe 實驗 ID，只存 Email，與作答資料分開存放。留空＝不顯示留 Email 的頁面。
   DATAPIPE_EMAIL_ID: "jqAvijZlelTq",
+  // 第三個 DataPipe 實驗 ID，存前測評分（pretest.html）。留空＝結束時下載 CSV。
+  DATAPIPE_PRETEST_ID: "13OkJksnbFA7",
   // 使用 DataPipe 的平衡分派（需在 DataPipe 開啟 condition assignment，數量設為 4）。
   USE_BALANCED_ASSIGNMENT: true,
 
