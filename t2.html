@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>海報印象小測驗（第二次）</title>
+  <script src="https://unpkg.com/jspsych@8.3.0"></script>
+  <script src="https://unpkg.com/@jspsych/plugin-html-button-response@2.1.0"></script>
+  <script src="https://unpkg.com/@jspsych/plugin-image-button-response@2.2.0"></script>
+  <script src="https://unpkg.com/@jspsych/plugin-survey-html-form@2.1.0"></script>
+  <script src="https://unpkg.com/@jspsych/plugin-preload@2.1.0"></script>
+  <script src="https://unpkg.com/@jspsych/plugin-call-function@2.1.0"></script>
+  <script src="https://unpkg.com/@jspsych-contrib/plugin-pipe@0.6.0"></script>
+  <link rel="stylesheet" href="https://unpkg.com/jspsych@8.3.0/css/jspsych.css">
+  <link rel="stylesheet" href="style.css?v=2">
+  <script src="config.js?v=2"></script>
+  <script src="common.js?v=2"></script>
+</head>
+<body>
+<script>
+const params = new URLSearchParams(location.search);
+// 展示版沒有個人化連結：沿用同一個瀏覽器在第一次測驗分到的清單
+const demo = CONFIG.DEMO ? JSON.parse(store.get("pm_demo") || '{"pid":"demo","list":0}') : null;
+const pid = params.get("id") || (demo && demo.pid);
+const list = params.has("list") ? Number(params.get("list")) : (demo ? demo.list : NaN);
+let recallTimer = null;
+const jsPsych = initJsPsych({ show_progress_bar: true, auto_update_progress_bar: true, message_progress_bar: "進度" });
+if (CONFIG.DEBUG) window.jsPsych = jsPsych;
+
+if (!pid || !(list >= 0 && list <= 3)) {
+  jsPsych.run([{ type: jsPsychHtmlButtonResponse, choices: [],
+    stimulus: "<div class='page'><h1>連結不完整</h1><p>請使用 Email 中收到的完整連結開啟第二次測驗。</p></div>" }]);
+} else if (!CONFIG.DEBUG && !CONFIG.DEMO && store.get(`pm_t2_done_${pid}`)) {
+  blockedPage(jsPsych, "你已經完成過第二次測驗");
+} else {
+  jsPsych.data.addProperties({ pid, list, phase: "T2", debug: !!CONFIG.DEBUG, start_time: new Date().toISOString(), ...deviceInfo() });
+  const weekTest = [...studyItems(list).filter((x) => x.half === "week"), ...foilItems("week")];
+  jsPsych.run([
+    { type: jsPsychPreload, images: weekTest.map((x) => x.src), message: "<p>載入圖片中…</p>" },
+    {
+      type: jsPsychHtmlButtonResponse,
+      stimulus: `<div class="page">${demoBanner()}<h1>歡迎回來！</h1>
+        <p>這是一週前海報測驗的第二部分，約 5 分鐘：先寫下你記得的海報，再做一個小記憶測驗。</p>
+        <p class="note">一樣可以隨時關閉頁面退出。</p>${contactLine()}</div>`,
+      choices: ["繼續參與", "不參加了"],
+      data: { task: "consent_t2" },
+      on_finish: (d) => { if (d.response !== 0) jsPsych.abortExperiment("<div class='page'><p>感謝你，你可以關閉這個頁面。</p></div>"); },
+    },
+    {
+      type: jsPsychSurveyHtmlForm,
+      preamble: `<div class="page"><h1>你還記得哪些海報？</h1>
+        <p>請在 <b>${Math.round(CONFIG.RECALL_MS / 60000) || 1} 分鐘</b>內寫下任何記得的內容：活動名稱、顏色、圖案、排版都可以，一行一張。
+        時間到會自動進入下一步；寫完或想不起來，也可以提早按「下一步」。</p>
+        <p class="timer">剩餘時間 <b id="recall-timer"></b></p></div>`,
+      html: `<textarea name="recall" rows="8" placeholder="例如：粉紅底的音樂會、字歪歪的市集…"></textarea>`,
+      button_label: "下一步",
+      data: { task: "free_recall" },
+      on_load: () => {
+        const end = performance.now() + CONFIG.RECALL_MS;
+        const el = document.getElementById("recall-timer");
+        const tick = () => {
+          const s = Math.max(0, Math.ceil((end - performance.now()) / 1000));
+          el.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+          if (s === 0) { clearInterval(recallTimer); document.getElementById("jspsych-survey-html-form-next").click(); }
+        };
+        recallTimer = setInterval(tick, 250); tick();
+      },
+      on_finish: (d) => { clearInterval(recallTimer); d.recall_timed_out = d.rt >= CONFIG.RECALL_MS - 500; },
+    },
+    page(`<h1>記憶測驗</h1><p>接下來的海報，<b>有些是一週前看過的，有些沒有</b>。請判斷是否看過，並選擇把握程度。</p>`, "開始"),
+    ...recognitionTrials(jsPsych, weekTest, "T2"),
+    {
+      type: jsPsychSurveyHtmlForm,
+      html: `<div class="form-row"><label>這一週內，你是否和別人討論過或再次看到這些海報？<br><select name="exposure" required>
+        <option value="">請選擇</option><option>沒有</option><option>有</option><option>不確定</option></select></label></div>`,
+      button_label: "送出",
+      data: { task: "exposure_check" },
+    },
+    saveTrial(jsPsych, `${pid}_T2.csv`),
+    { type: jsPsychCallFunction, func: () => store.set(`pm_t2_done_${pid}`, new Date().toISOString()) },
+    { type: jsPsychHtmlButtonResponse, choices: [],
+      stimulus: "<div class='page'><h1>全部完成，謝謝你！</h1><p>你的參與對這份課程研究很重要。研究結果整理後會公布在招募貼文的留言中。</p></div>" },
+  ]);
+}
+</script>
+</body>
+</html>

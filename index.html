@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>海報印象小測驗</title>
+  <script src="https://unpkg.com/jspsych@8.3.0"></script>
+  <script src="https://unpkg.com/@jspsych/plugin-html-button-response@2.1.0"></script>
+  <script src="https://unpkg.com/@jspsych/plugin-image-button-response@2.2.0"></script>
+  <script src="https://unpkg.com/@jspsych/plugin-survey-html-form@2.1.0"></script>
+  <script src="https://unpkg.com/@jspsych/plugin-preload@2.1.0"></script>
+  <script src="https://unpkg.com/@jspsych/plugin-call-function@2.1.0"></script>
+  <script src="https://unpkg.com/@jspsych-contrib/plugin-pipe@0.6.0"></script>
+  <link rel="stylesheet" href="https://unpkg.com/jspsych@8.3.0/css/jspsych.css">
+  <link rel="stylesheet" href="style.css?v=2">
+  <script src="config.js?v=2"></script>
+  <script src="common.js?v=2"></script>
+</head>
+<body>
+<script>
+async function main() {
+  const jsPsych = initJsPsych({ show_progress_bar: true, auto_update_progress_bar: true, message_progress_bar: "進度" });
+  const pid = jsPsych.randomization.randomID(10);
+  if (CONFIG.DEBUG) window.jsPsych = jsPsych;
+
+  // 同一裝置已完成過 → 不再進入測驗（試玩模式不擋，方便測試）
+  if (!CONFIG.DEBUG && !CONFIG.DEMO && store.get("pm_t1_done")) {
+    await blockedPage(jsPsych, "你已經完成過這個測驗");
+    return;
+  }
+  const priorIncomplete = !!store.get("pm_t1_started");
+
+  // 分派版本清單（0–3）：優先用 DataPipe 平衡分派，失敗時隨機
+  let list = Math.floor(Math.random() * 4);
+  if (CONFIG.DATAPIPE_DATA_ID && CONFIG.USE_BALANCED_ASSIGNMENT) {
+    try {
+      const c = await jsPsychPipe.getCondition(CONFIG.DATAPIPE_DATA_ID);
+      if (Number.isInteger(c)) list = c % 4;
+    } catch (e) { /* 保留隨機分派 */ }
+  }
+  jsPsych.data.addProperties({ pid, list, phase: "T1", debug: !!CONFIG.DEBUG, start_time: new Date().toISOString(),
+                               prior_incomplete_attempt: priorIncomplete, ...deviceInfo() });
+
+  const study = studyItems(list);
+  const immTest = [...study.filter((x) => x.half === "immediate"), ...foilItems("immediate")];
+  const timeline = [];
+
+  timeline.push({ type: jsPsychPreload, images: [...study, ...immTest].map((x) => x.src), message: "<p>載入圖片中…</p>" });
+
+  timeline.push({
+    type: jsPsychHtmlButtonResponse,
+    stimulus: `<div class="page">
+      ${demoBanner()}
+      <h1>好看的設計，<em>一定比較好記嗎？</em></h1>
+      <p>這是「研究方法」課程的研究測驗，想了解人們觀看不同風格海報時的感受與記憶。</p>
+      <ul>
+        <li>今天約 <b>6 分鐘</b>：看 16 張虛構的活動海報並評分，接著做簡單的算術，再做一個小記憶測驗，最後從兩張海報中選出印象較深的一張。</li>
+        <li>結束時可<b>自由選擇</b>是否留下 Email，一週後收到約 5 分鐘的第二次測驗。</li>
+        <li>不蒐集姓名，資料只用於課程研究；你可以隨時關閉頁面退出，不需說明理由。</li>
+        <li>建議用手機直式、在安靜的地方作答，並請不要截圖。</li>
+      </ul>
+      ${contactLine()}
+      <p><b>按下「同意」即表示你已年滿 18 歲，並同意參與。</b></p></div>`,
+    choices: ["我已年滿 18 歲，同意參與", "不同意"],
+    data: { task: "consent" },
+    on_finish: (d) => {
+      if (d.response !== 0) jsPsych.abortExperiment("<div class='page'><p>感謝你的時間，你可以關閉這個頁面。</p></div>");
+      else store.set("pm_t1_started", new Date().toISOString());
+    },
+  });
+
+  timeline.push({
+    type: jsPsychSurveyHtmlForm,
+    preamble: "<div class='page'><h1>基本資料</h1><p class='note'>所有題目都可以選「不想回答」。</p></div>",
+    html: `
+      <div class="form-row"><label>年齡<br><select name="age" required>
+        <option value="">請選擇</option><option>18–22</option><option>23–29</option><option>30–39</option><option>40 以上</option><option>不想回答</option></select></label></div>
+      <div class="form-row"><label>是否修過設計相關課程或從事設計工作？<br><select name="design_training" required>
+        <option value="">請選擇</option><option>是</option><option>否</option><option>不想回答</option></select></label></div>
+      <div class="form-row"><label>是否有辨色上的困難（如色弱）？<br><select name="color_vision" required>
+        <option value="">請選擇</option><option>沒有</option><option>有</option><option>不確定</option></select></label></div>`,
+    button_label: "下一步",
+    data: { task: "demographics" },
+  });
+
+  timeline.push(page(`<h1>第一階段：看海報、打分數</h1>
+    <p>每張海報會出現 <b>${CONFIG.STUDY_MS / 1000} 秒</b>，請像平常滑手機一樣自然地看。</p>
+    <p>海報消失後，請依你的直覺回答 2 個問題，沒有標準答案。</p>`, "開始"));
+
+  const scale = (name, q) => `<div class="rate-q"><p>${q}</p><div class="scale">${[1,2,3,4,5,6,7].map((v) =>
+      `<label><input type="radio" name="${name}" value="${v}" required>${v}</label>`).join("")}</div>
+      <div class="ends"><span>非常不同意</span><span>非常同意</span></div></div>`;
+  // 正式施測只評兩題；「好看」「衝突」兩題改在前測做操弄檢核
+  const ratingHtml = scale("attention", "這張海報吸引我的目光") + scale("impression", "這張海報讓我印象深刻");
+
+  jsPsych.randomization.shuffle(study).forEach((it, i) => {
+    timeline.push({
+      type: jsPsychImageButtonResponse, stimulus: it.src, render_on_canvas: false, choices: [],
+      trial_duration: CONFIG.STUDY_MS, response_ends_trial: false,
+      css_classes: ["study"], data: { task: "study", ...it },
+    });
+    timeline.push({
+      type: jsPsychSurveyHtmlForm, html: ratingHtml, button_label: "下一張",
+      data: { task: "rating", ...it },
+      on_finish: (d) => Object.assign(d, Object.fromEntries(Object.entries(d.response).map(([k, v]) => [k, Number(v)]))),
+    });
+    if (i === 7) {
+      timeline.push({
+        type: jsPsychHtmlButtonResponse, stimulus: "<div class='page'><p>注意力確認：請直接按 <b>3</b>。</p></div>",
+        choices: ["1", "2", "3", "4", "5", "6", "7"], data: { task: "attention_check" },
+        on_finish: (d) => { d.passed = d.response === 2; },
+      });
+    }
+  });
+
+  // 干擾作業：判斷算式對錯，固定時間
+  timeline.push(page(`<h1>休息一下：算術題</h1><p>接下來約 ${Math.round(CONFIG.DISTRACTOR_MS / 60000) || 1} 分鐘，請判斷算式是否正確。時間到會自動進入下一階段。</p>`, "開始"));
+  let distractStart = 0, equationOk = true;
+  timeline.push({
+    timeline: [{
+      type: jsPsychHtmlButtonResponse,
+      stimulus: () => {
+        const a = 10 + Math.floor(Math.random() * 40), b = 10 + Math.floor(Math.random() * 40);
+        const shown = Math.random() < 0.5 ? a + b : a + b + (Math.random() < 0.5 ? 1 : -1) * (1 + Math.floor(Math.random() * 3));
+        equationOk = shown === a + b;
+        return `<div class="equation">${a} + ${b} = ${shown}</div>`;
+      },
+      choices: ["對", "錯"], data: { task: "distractor" },
+      on_start: () => { if (!distractStart) distractStart = performance.now(); },
+      on_finish: (d) => { d.correct = (d.response === 0) === equationOk; },
+    }],
+    loop_function: () => performance.now() - distractStart < CONFIG.DISTRACTOR_MS,
+  });
+
+  timeline.push(page(`<h1>第二階段：記憶測驗</h1>
+    <p>接下來會出現一些海報，<b>有些剛剛看過，有些沒有</b>。請判斷你是否看過，並選擇你的把握程度。</p>`, "開始"));
+  timeline.push(...recognitionTrials(jsPsych, immTest, "T1"));
+
+  // 附加題：兩兩比較（在記憶測驗之後，不影響記憶結果）
+  timeline.push(page(`<h1>最後一小題：二選一</h1>
+    <p>接下來會出現 6 組海報，每組兩張，都是你剛剛看過的。請憑直覺<b>點選讓你印象比較深刻的那一張</b>。</p>`, "開始"));
+  timeline.push(...pkTrials(jsPsych, study));
+
+  timeline.push(saveTrial(jsPsych, `${pid}_T1.csv`));
+  timeline.push({ type: jsPsychCallFunction, func: () => store.set("pm_t1_done", pid) });
+
+  if (CONFIG.DATAPIPE_EMAIL_ID) {
+    timeline.push({
+      type: jsPsychSurveyHtmlForm,
+      preamble: `<div class="page"><h1>一週後的第二次測驗（自由參加）</h1>
+        <p>如果願意，請留下 Email，一週後會寄給你約 5 分鐘的第二次測驗連結。</p>
+        <p class="note">Email 與作答資料分開存放，只用來寄送連結，研究結束後刪除。不想參加請直接按「略過」。</p></div>`,
+      html: `<div class="form-row"><input type="email" name="email" placeholder="you@example.com"></div>`,
+      button_label: "送出／略過",
+      data: { task: "email_optin" },
+      on_finish: (d) => { d.gave_email = !!d.response.email; d.email_value = d.response.email; d.response = { email: d.gave_email ? "(另存)" : "" }; },
+    });
+    timeline.push({
+      timeline: [{
+        type: jsPsychPipe, action: "save", experiment_id: CONFIG.DATAPIPE_EMAIL_ID,
+        filename: `${pid}_email.csv`,
+        data_string: () => {
+          const email = jsPsych.data.get().filter({ task: "email_optin" }).values()[0].email_value;
+          return `pid,list,email,t2_link\n${pid},${list},${email},${CONFIG.T2_URL}?id=${pid}&list=${list}\n`;
+        },
+        wait_message: "<p>儲存中…</p>",
+      }],
+      conditional_function: () => jsPsych.data.get().filter({ task: "email_optin" }).values()[0].gave_email,
+    });
+  }
+
+  timeline.push({
+    type: jsPsychHtmlButtonResponse,
+    stimulus: () => {
+      const recog = jsPsych.data.get().filter({ task: "recognition" });
+      const acc = Math.round(recog.filter({ correct: true }).count() / recog.count() * 100);
+      return `<div class="page"><h1>完成了，謝謝你！</h1>
+        <p>你在記憶測驗的正確率是 <b>${acc}%</b>。</p>
+        <p>這個研究想知道：「不好看」和「刺眼衝突」的設計，哪一種比較容易被記住？結果整理後會公布在招募貼文的留言中。</p>
+        <p class="note">為了不影響其他人作答，請先不要公開討論海報內容。可以把測驗分享給朋友 🙏</p>
+        ${CONFIG.DEMO ? `${demoBanner()}<p><a class="jspsych-btn demo-link" href="t2.html">試做一週後的第二次測驗</a></p>` : ""}</div>`;
+    },
+    on_load: () => { if (CONFIG.DEMO) store.set("pm_demo", JSON.stringify({ pid, list })); },
+    choices: [],
+  });
+
+  // 作答資料在 Email 頁之前就已儲存，所以 Email 不會出現在作答資料檔中
+  await jsPsych.run(timeline);
+}
+main();
+</script>
+</body>
+</html>
