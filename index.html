@@ -91,14 +91,14 @@ async function main() {
       `<label><input type="radio" name="${name}" value="${v}" required>${v}</label>`).join("")}</div>
       <div class="ends"><span>${lo}</span><span>${hi}</span></div></div>`;
   // 注意：改編自 Attention to the Ad 量表三題版（Laczniak et al., 1989；Bruner & Kumar, 2000），改寫為敘述句、統一用同意量尺
-  // 印象：自編 3 題（找不到可核對的已驗證量表，待前測檢驗）
+  // 印象：自編 3 題（深刻、鮮明、特別；避免與注意題或「之後會記得」重疊，待前測檢驗）
   // 美感、衝突改在前測做操弄檢核；6 題全部用同一種 7 點同意量尺（第 10 週：量尺要一致）
   const ratingHtml = scale("AT1", "我對這張海報投入了很多注意力")
     + scale("AT2", "我很專心地看這張海報")
     + scale("AT3", "我有特別注意到這張海報")
     + scale("IM1", "這張海報讓我印象深刻")
-    + scale("IM2", "我覺得之後還會記得這張海報")
-    + scale("IM3", "這張海報在我腦中留下鮮明的畫面");
+    + scale("IM2", "這張海報在我腦中留下鮮明的畫面")
+    + scale("IM3", "這張海報讓我覺得很特別");
 
   jsPsych.randomization.shuffle(study).forEach((it, i) => {
     timeline.push({
