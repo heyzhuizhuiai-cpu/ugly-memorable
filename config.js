@@ -8,7 +8,7 @@ const CONFIG = {
   USE_BALANCED_ASSIGNMENT: true,
 
   // 一週後測驗網址（發布到 GitHub Pages 後改成自己的網址）
-  T2_URL: "https://你的帳號.github.io/ugly-memorable/t2.html",
+  T2_URL: "https://heyzhuizhuiai-cpu.github.io/ugly-memorable/t2.html",
 
   STUDY_MS: 4000,        // 每張海報呈現毫秒數
   DISTRACTOR_MS: 60000,  // 干擾作業長度（1 分鐘）
