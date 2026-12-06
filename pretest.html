@@ -17,7 +17,7 @@
 </head>
 <body>
 <script>
-// 前測：評定每組海報的 4 個版本（操弄檢核，見報告 3.3、3.5、附錄 A）
+// 前測：評定每組海報的 4 個版本（操弄檢核，見報告 3.3、3.5、附錄 A）；每張 11 題：AE1–AE5、CO1–CO4、VC1、RD1
 // 網址參數：?part=1 只評 S01–S08、?part=2 只評 S09–S16（每部分 32 張）；不加＝全部 64 張
 //           ?foils=1 另評 16 張新圖（F01–F16）；?debug=1 試玩（每部分只出 4 張、不阻擋重複）
 const ITEMS = [
@@ -26,6 +26,12 @@ const ITEMS = [
   ["AE3", "這張海報的設計清楚"],
   ["AE4", "這張海報的設計乾淨"],
   ["AE5", "這張海報的設計是對稱的"],
+  // 衝突（配色）：VisAWI 色彩分量表（Moshagen & Thielsch, 2010），CO2、CO3 為反向題
+  ["CO1", "這張海報的配色組合很吸引人"],
+  ["CO2", "這張海報的顏色彼此不搭"],
+  ["CO3", "這張海報的顏色選得很糟"],
+  ["CO4", "這張海報的顏色很討喜"],
+  // 衝突（含字體）：自編補充題
   ["VC1", "這張圖的視覺元素（顏色、字體、排版）彼此衝突"],
   ["RD1", "這張海報的文字容易閱讀"],
 ];
@@ -66,7 +72,7 @@ async function main() {
   posters = spreadShuffle(jsPsych, posters);
   if (CONFIG.DEBUG) posters = posters.slice(0, 4);
   const n = posters.length;
-  const minutes = Math.max(1, Math.round(n * 25 / 60));
+  const minutes = Math.max(1, Math.round(n * 35 / 60));
 
   jsPsych.data.addProperties({ rater, part, phase: "pretest", debug: !!CONFIG.DEBUG,
                                start_time: new Date().toISOString(), ...deviceInfo() });
@@ -79,7 +85,7 @@ async function main() {
       <h1>海報評分（前測）</h1>
       <p>這是「研究方法」課程研究的前測，請你評一評我們製作的虛構活動海報，幫助我們確認海報設計是否符合預期。</p>
       <ul>
-        <li>共 <b>${n} 張</b>海報，每張回答 7 題，約 <b>${minutes} 分鐘</b>。中途會有休息頁。</li>
+        <li>共 <b>${n} 張</b>海報，每張回答 ${ITEMS.length} 題，約 <b>${minutes} 分鐘</b>。中途會有休息頁。</li>
         <li>沒有時間限制，請仔細看完再作答，依你的直覺回答即可，沒有標準答案。</li>
         <li>有些海報看起來很像，因為同一張海報做了不同版本，請每張分開評分。</li>
         <li>不蒐集姓名，資料只用於課程研究；你可以隨時關閉頁面退出。</li>
