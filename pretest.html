@@ -83,7 +83,6 @@ async function main() {
         <li>沒有時間限制，請仔細看完再作答，依你的直覺回答即可，沒有標準答案。</li>
         <li>有些海報看起來很像，因為同一張海報做了不同版本，請每張分開評分。</li>
         <li>不蒐集姓名，資料只用於課程研究；你可以隨時關閉頁面退出。</li>
-        <li><b>參加這份前測的人，之後請不要參加正式的「海報印象小測驗」</b>（已看過海報會影響記憶測驗）。</li>
       </ul>
       ${contactLine()}
       <p><b>按下「同意」即表示你已年滿 18 歲，並同意參與。</b></p></div>`,
@@ -153,7 +152,7 @@ async function main() {
   timeline.push({
     type: jsPsychHtmlButtonResponse, choices: [],
     stimulus: `<div class="page"><h1>完成了，謝謝你！</h1>
-      <p>你的評分已送出。提醒：之後請不要參加正式的「海報印象小測驗」，也請先不要和別人討論海報內容。</p>${contactLine()}</div>`,
+      <p>你的評分已送出，請先不要和組外的人討論海報內容。</p>${contactLine()}</div>`,
   });
   await jsPsych.run(timeline);
 }
